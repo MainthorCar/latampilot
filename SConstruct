@@ -183,6 +183,8 @@ if arch == "comma_arm64":
   env.Append(CXXFLAGS=arch_flags)
 elif arch == "ka2_arm64":
   # capa 1 (Kommu): NPU (rknn), RGA y MPP de Rockchip
+  env["CC"] = "clang"  # como comma y bukapilot: las banderas de aviso son de clang
+  env["CXX"] = "clang++"
   env.Append(CPPPATH=["#third_party/rknpu/include", "#third_party/opencl/include", "#third_party/linux/include",
                       "#third_party/libyuv/include", "/usr/include/rockchip", "/usr/local/include/rockchip"])
   env.Append(LIBPATH=["#third_party/libyuv/ka2_arm64/lib", "/usr/local/lib", "/usr/lib/aarch64-linux-gnu"])

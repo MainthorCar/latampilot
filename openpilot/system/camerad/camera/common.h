@@ -10,6 +10,7 @@
 #include <fcntl.h>
 
 #include "cereal/messaging/messaging.h"
+#include "cereal/visionstream.h"  // capa 1: nombres de flujos de Kommu
 #include "msgq/visionipc/visionipc_server.h"
 #include "common/util.h"
 
