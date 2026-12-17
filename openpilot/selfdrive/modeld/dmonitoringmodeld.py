@@ -12,6 +12,7 @@ from openpilot.cereal.messaging import PubMaster, SubMaster
 from openpilot.cereal.visionipc import VisionStreamType
 from msgq.visionipc import VisionIpcClient, VisionBuf
 from openpilot.common.swaglog import cloudlog
+from openpilot.common.hardware import KA2
 from openpilot.common.realtime import config_realtime_process
 from openpilot.common.transformations.model import dmonitoringmodel_intrinsics
 from openpilot.common.transformations.camera import _ar_ox_fisheye, _os_fisheye
@@ -120,7 +121,11 @@ def main():
   assert cam_w is not None and cam_h is not None
   cloudlog.warning(f"connected with buffer size: {vipc_client.buffer_len}")
 
-  model = ModelState(cam_w, cam_h)
+  if KA2:  # capa 1: monitoreo en el NPU del KA2 (ka2/npu_model.py)
+    from openpilot.selfdrive.modeld.ka2.npu_model import DMonitoringStateKA2
+    model = DMonitoringStateKA2(cam_w, cam_h)
+  else:
+    model = ModelState(cam_w, cam_h)
   cloudlog.warning("models loaded, dmonitoringmodeld starting")
 
   sm = SubMaster(["extrinsicsCalibration"])

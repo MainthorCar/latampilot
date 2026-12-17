@@ -202,6 +202,12 @@ void rkr_set_u8(void *h, int i, const uint8_t *src) {
   write_native(r->in_attr[i], r->in_native[i], src, (f16 *)r->in_mem[i]->virt_addr, [&](uint8_t v) { return lut[v]; });
 }
 
+void rkr_set_u8_lut(void *h, int i, const uint8_t *src, const uint16_t *lut_f16) {
+  Runner *r = (Runner *)h;
+  const f16 *lut = (const f16 *)lut_f16;  // 256 valores float16 (bits), ej. x/255 exacto como el modelo
+  write_native(r->in_attr[i], r->in_native[i], src, (f16 *)r->in_mem[i]->virt_addr, [&](uint8_t v) { return lut[v]; });
+}
+
 void rkr_set_f32(void *h, int i, const float *src) {
   Runner *r = (Runner *)h;
   write_native(r->in_attr[i], r->in_native[i], src, (f16 *)r->in_mem[i]->virt_addr, [](float v) { return (f16)v; });

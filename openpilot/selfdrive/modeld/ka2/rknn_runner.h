@@ -18,6 +18,7 @@ const char *rkr_output_name(void *h, int i);
 int rkr_input_fmt(void *h, int i);
 void rkr_set_u8(void *h, int i, const uint8_t *src);   // entrada NCHW uint8
 void rkr_set_f32(void *h, int i, const float *src);    // entrada NCHW float32
+void rkr_set_u8_lut(void *h, int i, const uint8_t *src, const uint16_t *lut_f16);  // uint8 -> tabla de 256 float16
 void rkr_bind_output(void *h, int i, float *dst);      // la salida i se escribe ahi (float32)
 int rkr_run(void *h);                                  // 0 = bien
 int64_t rkr_last_run_us(void *h);                      // tiempo del NPU de la ultima corrida
@@ -26,6 +27,8 @@ const char *rkr_driver_version(void *h);
 // imagen de camara NV12 -> entrada del modelo 1.0 (6x128x256 uint8), igual que compile_warp.py
 void rkr_warp_nv12(const uint8_t *frame, int cam_w, int cam_h, int stride, int uv_offset,
                    const float *M_inv, uint8_t *out);
+// monitoreo del conductor: luma 1440x960 (borde 16) ya reordenada en (16, 240, 360) uint8
+void rkr_warp_dm(const uint8_t *frame, int cam_w, int cam_h, int stride, const float *M_inv, uint8_t *out);
 
 #ifdef __cplusplus
 }
