@@ -71,6 +71,7 @@ _services: dict[str, tuple] = {
   "frontRightCameraState": (False, 20.),
   "backLeftCameraState": (False, 20.),
   "backRightCameraState": (False, 20.),
+  "uploaderState": (True, 0., 1),  # capa Kommu
   "cabinEncodeIdx": (False, 20., 1),
   "driverStateV2": (True, 20., 10),
   "driverMonitoringState": (True, 20., 10),

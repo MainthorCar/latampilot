@@ -522,7 +522,7 @@ class Ka2(HardwareBase):
     sudo_write("2112000000", "/sys/class/devfreq/dmc/userspace/set_freq")
 
   def configure_modem(self):
-    from openpilot.common.params import Params
+    from openpilot.common.params_kommu import Params
     # Tested - more AT commands cause SIM detection and modem hardware issues on the EC25 modem, do not add more even if they appear in openpilot code.
 
     if not (mid := self.find_modem_id()):

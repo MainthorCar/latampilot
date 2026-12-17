@@ -60,6 +60,12 @@ def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
 def navigation(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and params.get_bool("NavigationEnabled")
 
+def run_navigationd(started: bool, params: Params, CP: car.CarParams) -> bool:
+  # capa Kommu: navegacion con la ruta que manda la app del celular
+  from openpilot.selfdrive.nav.navigationd_policy import has_persistent_nav_stops
+  return has_persistent_nav_stops(params) or (
+    started and (params.get("NavDestination") is not None or params.get_bool("NavHasRoute")))
+
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started
 
@@ -94,8 +100,10 @@ procs = [
   PythonProcess("indicatord", "openpilot.common.hardware.ka2.status_led.indicatord", always_run, enabled=KA2),
 
   PythonProcess("modeld", "openpilot.selfdrive.modeld.modeld", only_onroad),
-  PythonProcess("navd", "openpilot.selfdrive.navigation.navd", navigation),
-  PythonProcess("mapsd", "openpilot.selfdrive.navigation.mapsd", navigation),
+  # capa Kommu: en el KA2 navega navigationd (ruta desde la app); navd/mapsd de comma quedan apagados
+  PythonProcess("navd", "openpilot.selfdrive.navigation.navd", navigation, enabled=not KA2),
+  PythonProcess("mapsd", "openpilot.selfdrive.navigation.mapsd", navigation, enabled=not KA2),
+  PythonProcess("navigationd", "openpilot.selfdrive.nav.navigationd", run_navigationd, enabled=KA2),
   PythonProcess("dmonitoringmodeld", "openpilot.selfdrive.modeld.dmonitoringmodeld", driverview, enabled=(WEBCAM or not PC)),
 
   PythonProcess("sensord", "openpilot.system.sensord.sensord", only_onroad, enabled=not PC),

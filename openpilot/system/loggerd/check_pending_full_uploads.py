@@ -16,7 +16,7 @@ import sys
 
 import requests
 
-from openpilot.common.params import Params
+from openpilot.common.params_kommu import Params
 from openpilot.system.loggerd.kommu import WEB_BASE
 
 def main():

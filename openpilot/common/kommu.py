@@ -1,4 +1,4 @@
-from openpilot.common.params import Params
+from openpilot.common.params_kommu import Params
 from openpilot.common.hardware import HARDWARE
 
 import requests

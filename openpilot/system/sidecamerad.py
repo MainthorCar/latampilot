@@ -12,7 +12,7 @@ from openpilot.cereal import messaging
 from msgq.visionipc import VisionIpcServer
 from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.common.basedir import BASEDIR
-from openpilot.common.params import Params
+from openpilot.common.params_kommu import Params
 from openpilot.common.swaglog import cloudlog
 
 

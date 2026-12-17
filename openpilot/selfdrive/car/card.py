@@ -16,7 +16,7 @@ from opendbc.car import DT_CTRL, structs
 from opendbc.car.can_definitions import CanData, CanRecvCallable, CanSendCallable
 from opendbc.car.carlog import carlog
 from opendbc.car.fw_versions import ObdCallback
-from opendbc.car.car_helpers import get_car, interfaces
+from opendbc.car.car_helpers import get_car, interfaces, car_name_to_platform, fingerprint_to_display_name, remove_year
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
@@ -98,7 +98,16 @@ class Car:
         with car.CarParams.from_bytes(cached_params_raw) as _cached_params:
           cached_params = _cached_params
 
+      # capa Kommu: si la app eligio el auto (CarName), se usa esa plataforma como en bukapilot
+      car_name = self.params.get("CarName")
+      if car_name and car_name_to_platform(car_name) is None:
+        self.params.remove("CarName")
+        car_name = None
+      if car_name and not os.environ.get("FINGERPRINT"):
+        os.environ["FINGERPRINT"] = car_name_to_platform(car_name)
+
       self.CI = get_car(*self.can_callbacks, obd_callback(self.params), alpha_long_allowed, is_release, cached_params)
+      self.CI.CP.carName = remove_year(car_name or fingerprint_to_display_name(self.CI.CP.carFingerprint))
       self.RI = interfaces[self.CI.CP.carFingerprint].RadarInterface(self.CI.CP)
       self.CP = self.CI.CP
 

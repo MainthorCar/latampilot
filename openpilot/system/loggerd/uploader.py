@@ -11,7 +11,7 @@ from collections.abc import Iterator
 
 from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
-from openpilot.common.params import Params
+from openpilot.common.params_kommu import Params
 from openpilot.common.kommu import *
 from openpilot.common.realtime import set_core_affinity
 from openpilot.common.hardware.hw import Paths

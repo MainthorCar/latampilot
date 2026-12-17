@@ -2688,6 +2688,7 @@ struct Event {
     frontRightCameraState @155 :FrameData;
     backLeftCameraState @156 :FrameData;
     backRightCameraState @157 :FrameData;
+    uploaderState @158 :UploaderState;  # capa Kommu: cola de subida (en 1.0 el @79 quedo deprecado)
 
     # *********** legacy + deprecated ***********
     model @9 :Deprecated.ModelData; # TODO: rename modelV2 and mark this as deprecated

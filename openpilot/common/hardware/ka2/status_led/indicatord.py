@@ -12,7 +12,7 @@ import time
 import threading
 from typing import Callable, Dict, Optional, Tuple
 
-from openpilot.common.params import Params
+from openpilot.common.params_kommu import Params
 from openpilot.common.hardware.ka2.status_led.status_led import set_led, set_rainbow, WS2812_SCRIPT_DEFAULT
 from openpilot.cereal import log, messaging
 
