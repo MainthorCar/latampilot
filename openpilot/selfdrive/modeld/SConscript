@@ -9,6 +9,11 @@ from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
 Import('env', 'arch')
 
+# capa 1 (KA2): el modelo corre en el NPU (ka2/), no se compila nada de tinygrad
+if arch == 'ka2_arm64':
+  SConscript(['ka2/SConscript'], exports={'env': env, 'arch': arch})
+  Return()
+
 # TODO: add GCC support to tinygrad?
 # tinygrad's CPU:LLVM backend requires libLLVM, skip the build on PC if it's not available
 if arch not in ('comma_arm64', 'Darwin') and ctypes.util.find_library('LLVM') is None:

@@ -301,6 +301,11 @@ def hardware_thread(end_event, hw_queue) -> None:
     msg.deviceState.gpuUsagePercent = int(round(HARDWARE.get_gpu_usage_percent()))
     if KA2:  # capa 1
       msg.deviceState.npuUsagePercent = HARDWARE.get_npu_usage_percent()
+      try:
+        with open('/dev/shm/rknpu_drv_version') as f:
+          msg.deviceState.npuDriverVersion = f.read().strip()
+      except OSError:
+        pass
     online_cpu_usage = [int(round(n)) for n in cpu_usage]
     offline_cpu_usage = [0., ] * (len(msg.deviceState.cpuTempC) - len(online_cpu_usage))
     msg.deviceState.cpuUsagePercent = online_cpu_usage + offline_cpu_usage

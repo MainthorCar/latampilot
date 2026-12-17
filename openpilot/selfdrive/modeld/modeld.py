@@ -32,6 +32,7 @@ from msgq.visionipc import VisionIpcClient, VisionBuf
 from opendbc.car.car_helpers import get_demo_car_params
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.params import Params
+from openpilot.common.hardware import KA2
 from openpilot.common.hardware.usb import cable_connected, usb_host_connected
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import config_realtime_process, DT_MDL
@@ -245,7 +246,7 @@ def main(demo=False):
   cloudlog.warning("modeld init")
 
   # a cable is a chestnut on its way, unless a USB host is on it
-  CHESTNUT = chestnut_compiled() and (chestnut_present() or (cable_connected() and not usb_host_connected()))
+  CHESTNUT = not KA2 and chestnut_compiled() and (chestnut_present() or (cable_connected() and not usb_host_connected()))
   if CHESTNUT:
     from tinygrad.runtime.ops_amd import AMDDevice
     AMDDevice.wait_timeout_ms = 3000
@@ -306,7 +307,17 @@ def main(demo=False):
     else:
       params.put_bool("ChestnutActive", model is not None)
 
-  small_model = ModelState(cam_w, cam_h, False) if model is None or CHESTNUT else None
+  if KA2:  # capa 1: modelo en el NPU del KA2 (ka2/npu_model.py)
+    from openpilot.selfdrive.modeld.ka2.npu_model import ModelStateKA2
+    small_model = ModelStateKA2(cam_w, cam_h, False)
+    small_model.warmup()
+    try:  # como bukapilot: hardwared lo publica en deviceState.npuDriverVersion
+      with open('/dev/shm/rknpu_drv_version', 'w') as f:
+        f.write(small_model.driver_version)
+    except OSError:
+      pass
+  else:
+    small_model = ModelState(cam_w, cam_h, False) if model is None or CHESTNUT else None
   if model is None:
     model = small_model
   assert model is not None

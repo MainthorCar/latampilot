@@ -1,0 +1,10 @@
+# capa 1 (KA2): corredor del NPU + preparacion de imagen, como libreria compartida (Python la usa con ctypes)
+Import('env', 'arch')
+
+if arch == 'ka2_arm64':
+  kenv = env.Clone()
+  kenv['CXXFLAGS'] = [f for f in kenv['CXXFLAGS'] if f != '-Werror'] + ['-O3', '-mcpu=cortex-a76', '-ffp-contract=off']
+  kenv.Append(LIBPATH=['/usr/lib'])
+  kenv.SharedLibrary('librknn_runner', ['rknn_runner.cc', 'warp_nv12.cc'], LIBS=['rknnrt'], SHLIBPREFIX='')
+  # herramienta para medir el modelo en el NPU: medir_npu vision.rknn politica.rknn [cuadros] [mascaras]
+  kenv.Program('medir_npu', ['medir_npu.cc', 'rknn_runner.cc', 'warp_nv12.cc'], LIBS=['rknnrt', 'pthread'])
