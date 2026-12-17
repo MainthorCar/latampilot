@@ -54,7 +54,9 @@ def save_bootlog():
   def fn(tmpdir):
     env = os.environ.copy()
     env['PARAMS_COPY_PATH'] = tmpdir
-    subprocess.call("./bootlog", cwd=os.path.join(BASEDIR, "openpilot/system/loggerd"), env=env)
+    from openpilot.common.hardware import KA2  # capa 1: bootlog propio del KA2
+    cwd = os.path.join(BASEDIR, "openpilot/system/loggerd/ka2" if KA2 else "openpilot/system/loggerd")
+    subprocess.call("./bootlog", cwd=cwd, env=env)
     shutil.rmtree(tmpdir)
   t = threading.Thread(target=fn, args=(tmp, ))
   t.daemon = True

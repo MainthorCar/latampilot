@@ -5,6 +5,8 @@ import platform
 from opendbc.car.structs import car
 from openpilot.common.params import Params
 from openpilot.common.hardware import PC, COMMA_HARDWARE, KA2
+
+LOGGERD_DIR = "openpilot/system/loggerd/ka2" if KA2 else "openpilot/system/loggerd"
 from openpilot.system.manager.process import PythonProcess, NativeProcess, DaemonProcess
 
 WEBCAM = os.getenv("USE_WEBCAM") is not None
@@ -74,9 +76,10 @@ procs = [
   # capa 1: en el KA2 no hay comma connect (Kommu lo tiene apagado)
   DaemonProcess("manage_athenad", "openpilot.system.athena.manage_athenad", "AthenadPid", always_run, enabled=not KA2),
 
-  NativeProcess("loggerd", "openpilot/system/loggerd", ["./loggerd"], logging),
-  NativeProcess("encoderd", "openpilot/system/loggerd", ["./encoderd"], only_onroad),
-  NativeProcess("stream_encoderd", "openpilot/system/loggerd", ["./encoderd", "--stream"], or_(livestream, notcar)),
+  # capa 1: en el KA2 la grabacion usa el codificador de Rockchip (carpeta loggerd/ka2)
+  NativeProcess("loggerd", LOGGERD_DIR, ["./loggerd"], logging),
+  NativeProcess("encoderd", LOGGERD_DIR, ["./encoderd"], only_onroad),
+  NativeProcess("stream_encoderd", LOGGERD_DIR, ["./encoderd", "--stream"], or_(livestream, notcar)),
   PythonProcess("logmessaged", "openpilot.system.logmessaged", always_run),
 
   NativeProcess("camerad", "openpilot/system/camerad", ["./camerad"], or_(driverview, livestream), enabled=not WEBCAM),

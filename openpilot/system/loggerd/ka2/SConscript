@@ -1,0 +1,30 @@
+# capa 1 (KommuAssist2): grabacion con el codificador de video de Rockchip (MPP)
+# Es la version de Kommu (bukapilot 10.1.0) adaptada a openpilot 1.0, en carpeta propia
+# para que las actualizaciones de comma en system/loggerd no choquen con ella.
+Import("env", "arch", "messaging", "common", "visionipc", "ffmpeg_libs")
+
+e = env.Clone()
+e["OBJPREFIX"] = "ka2_"
+shared = ["#openpilot/system/loggerd/zstd_writer.cc", "#openpilot/system/loggerd/encoder/jpeg_encoder.cc"]
+src = ["logger.cc", "video_writer.cc", "encoder/encoder.cc"] + shared
+
+if arch == "ka2_arm64":
+  libs = [common, messaging, visionipc] + ffmpeg_libs + ["rockchip_mpp", "rga", "yuv", "pthread", "m", "zstd"]
+  logger_lib = e.Library("logger_ka2", src + ["encoder/mpp_encoder.cc"])
+  libs.insert(0, logger_lib)
+  e.Program("loggerd", ["loggerd.cc"], LIBS=libs)
+  e.Program("encoderd", ["encoderd.cc"], LIBS=libs)
+  e.Program("bootlog", ["bootlog.cc"], LIBS=libs)
+else:
+  # En la PC solo se revisa que el codigo compile (no hay codificador de Rockchip ni libyuv):
+  # 1) el camino comun sin RK3588, 2) el camino RK3588 contra los encabezados copiados del KA2.
+  for f in src + ["loggerd.cc", "encoderd.cc", "bootlog.cc"]:
+    e.Object(f)
+  sysroot = Dir("#").abspath + "/../ka2_sysroot/usr/include"
+  import os
+  if os.path.isdir(sysroot):
+    rk = env.Clone()
+    rk["OBJPREFIX"] = "ka2rk_"
+    rk.Append(CPPDEFINES=["RK3588"], CPPPATH=["#third_party/libyuv/include", sysroot + "/rockchip", sysroot + "/../local/include/rockchip", sysroot + "/rga", sysroot])
+    for f in ["encoder/mpp_encoder.cc", "encoderd.cc", "loggerd.cc"]:
+      rk.Object(f)

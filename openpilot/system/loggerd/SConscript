@@ -17,3 +17,6 @@ libs.insert(0, logger_lib)
 env.Program('loggerd', ['loggerd.cc'], LIBS=libs, FRAMEWORKS=frameworks)
 env.Program('encoderd', ['encoderd.cc'], LIBS=libs, FRAMEWORKS=frameworks)
 env.Program('bootlog.cc', LIBS=libs, FRAMEWORKS=frameworks)
+
+# capa 1 (KommuAssist2): loggerd/encoderd de Kommu con el codificador de Rockchip
+SConscript(['ka2/SConscript'])
