@@ -423,6 +423,7 @@ struct DeviceState @0xa4d8b5af2aa492eb {
   # usb
   chestnutPresent @51 :Bool;
   usbState @52 :UsbState;
+  npuUsagePercent @53 :List(Int8);  # capa 1: uso por nucleo del NPU del KA2 (en Kommu era @50, que en 1.0 es bottomSocTempC)
 
   networkType @22 :NetworkType;
   networkInfo @31 :NetworkInfo;
