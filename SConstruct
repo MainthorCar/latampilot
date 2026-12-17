@@ -84,6 +84,9 @@ allowed_system_libs = {
   "EGL", "GLESv2", "GL",
   "dl", "drm", "gbm", "m", "pthread",
 }
+if KA2:
+  # capa 1: bibliotecas del sistema del KA2 (Rockchip y Mali), como en bukapilot
+  allowed_system_libs |= {"OpenCL", "rknnrt", "rga", "rkaiq", "rockchip_mpp", "jpeg", "yuv", "usb-1.0", "drm"}
 
 def _resolve_lib(env, name):
   for d in env.Flatten(env.get('LIBPATH', [])):
@@ -180,8 +183,9 @@ if arch == "comma_arm64":
   env.Append(CXXFLAGS=arch_flags)
 elif arch == "ka2_arm64":
   # capa 1 (Kommu): NPU (rknn), RGA y MPP de Rockchip
-  env.Append(CPPPATH=["#third_party/rknpu/include", "/usr/include/rockchip", "/usr/local/include/rockchip"])
-  env.Append(LIBPATH=["/usr/local/lib", "/usr/lib/aarch64-linux-gnu"])
+  env.Append(CPPPATH=["#third_party/rknpu/include", "#third_party/opencl/include", "#third_party/linux/include",
+                      "#third_party/libyuv/include", "/usr/include/rockchip", "/usr/local/include/rockchip"])
+  env.Append(LIBPATH=["#third_party/libyuv/ka2_arm64/lib", "/usr/local/lib", "/usr/lib/aarch64-linux-gnu"])
   env.Append(CCFLAGS=["-DRK3588"])
   env.Append(CXXFLAGS=["-DRK3588"])
 elif arch == "Darwin":

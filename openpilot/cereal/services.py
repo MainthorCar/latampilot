@@ -66,6 +66,11 @@ _services: dict[str, tuple] = {
   "carParams": (True, 0.02, 1),
   "narrowRoadCameraState": (True, 20., 20),
   "cabinCameraState": (True, 20., 20),
+  # capa 1 (Kommu): camaras laterales del KA2
+  "frontLeftCameraState": (False, 20.),
+  "frontRightCameraState": (False, 20.),
+  "backLeftCameraState": (False, 20.),
+  "backRightCameraState": (False, 20.),
   "cabinEncodeIdx": (False, 20., 1),
   "driverStateV2": (True, 20., 10),
   "driverMonitoringState": (True, 20., 10),

@@ -1,0 +1,10 @@
+Import('env', 'arch')
+
+# capa 1 (Kommu): decodificador de video de las camaras laterales del KA2 (MPP de Rockchip)
+if arch != 'ka2_arm64':
+  Return()
+
+mpp_decoder_obj = env.Object('mpp_decoder_mpi.c')
+
+env.Program('sidecamerad_decoder', ['mpp_decoder.cc', mpp_decoder_obj],
+            LIBS=['rockchip_mpp', 'pthread'])

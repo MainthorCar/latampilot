@@ -1,4 +1,4 @@
-Import('env')
+Import('env', 'arch')
 
 common_libs = [
   'params.cc',
@@ -7,6 +7,10 @@ common_libs = [
   'ratekeeper.cc',
   'yuv.cc',
 ]
+
+if arch == "ka2_arm64":
+  # capa 1 (Kommu): OpenCL de la Mali y ayudas del NPU de Rockchip
+  common_libs += ['clutil.cc', 'rkutil.cc']
 
 _common = env.Library('common', common_libs, LIBS="json11")
 Export('_common')

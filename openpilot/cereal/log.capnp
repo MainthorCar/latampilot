@@ -103,6 +103,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     startupCruiseCanceled @105;
     fcw @65;
     sleepWarning @106;
+    blinkerSteerRequired @107;  # capa 1 (Kommu; en bukapilot era @99)
     steerSaturated @66;
     belowEngageSpeed @67;
     noGps @68;
@@ -317,6 +318,8 @@ struct SensorEventData {
     rpr0521 @9;
     lsm6ds3trc @10;
     mmc5603nj @11;
+    icm42670 @12;  # capa 1: IMU del KA2
+    lis2mdl @13;   # capa 1: magnetometro del KA2
   }
 
   # formerly based on android sensor_event_t
@@ -423,6 +426,7 @@ struct DeviceState @0xa4d8b5af2aa492eb {
   # usb
   chestnutPresent @51 :Bool;
   usbState @52 :UsbState;
+  npuDriverVersion @54 :Text;  # capa 1 (Kommu; era @51): version del driver del NPU
   npuUsagePercent @53 :List(Int8);  # capa 1: uso por nucleo del NPU del KA2 (en Kommu era @50, que en 1.0 es bottomSocTempC)
 
   networkType @22 :NetworkType;
@@ -1250,6 +1254,7 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   shouldStop @37: Bool;
   allowThrottle @38: Bool;
   allowBrake @39: Bool;
+  dangerOverrideActive @41 :Bool;  # capa 1 (Kommu; en bukapilot era @40)
 
 
   solverExecutionTime @35 :Float32;
@@ -2677,6 +2682,12 @@ struct Event {
     customReserved17 @143 :Custom.CustomReserved17;
     customReserved18 @144 :Custom.CustomReserved18;
     customReserved19 @145 :Custom.CustomReserved19;
+
+    # capa 1 (Kommu): camaras laterales AHD-USB publicadas por sidecamerad (en bukapilot eran @150-153)
+    frontLeftCameraState @154 :FrameData;
+    frontRightCameraState @155 :FrameData;
+    backLeftCameraState @156 :FrameData;
+    backRightCameraState @157 :FrameData;
 
     # *********** legacy + deprecated ***********
     model @9 :Deprecated.ModelData; # TODO: rename modelV2 and mark this as deprecated
