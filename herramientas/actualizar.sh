@@ -11,7 +11,7 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
 fi
 
 echo "== 1. Bajando $TAG de comma"
-git fetch comma "refs/tags/$TAG:refs/tags/comma-$TAG" --no-tags
+git fetch origin "refs/tags/$TAG:refs/tags/comma-$TAG" --no-tags
 VIEJA=$(git rev-parse base-comma)
 NUEVA=$(git rev-parse "comma-$TAG^{commit}")
 git branch -f base-comma-anterior "$VIEJA"
