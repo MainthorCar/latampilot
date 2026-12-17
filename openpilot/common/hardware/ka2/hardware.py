@@ -493,8 +493,10 @@ class Ka2(HardwareBase):
 
   def get_gpu_usage_percent(self):
     try:
-      with open("/sys/class/devfreq/fb000000.gpu/load", "r") as f:
-        return int(float((s := f.read().strip()).split("@")[0] if "@" in s else s))
+      with open("/sys/class/devfreq/fb000000.gpu/load") as f:
+        # capa 1: en bukapilot "s" se usaba antes de asignarse y esto siempre daba 0
+        s = f.read().strip()
+        return int(float(s.split("@")[0] if "@" in s else s))
     except Exception:
       return 0
 

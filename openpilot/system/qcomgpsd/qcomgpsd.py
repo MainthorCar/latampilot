@@ -16,6 +16,7 @@ from openpilot.common.gpio import gpio_init, gpio_set
 from openpilot.common.utils import retry
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.common.hardware.comma.pins import GPIO
+from openpilot.common.hardware import KA2
 from openpilot.common.serial import Serial
 from openpilot.common.swaglog import cloudlog
 from openpilot.system.qcomgpsd.modemdiag import ModemDiag, DIAG_LOG_F, setup_logs, send_recv
@@ -88,8 +89,17 @@ def try_setup_logs(diag, logs):
 AT_PORT = "/dev/modem_at0"
 AT_LOCK = "/dev/shm/modem.lock"  # shared with modem.py and LPA
 
+@retry(attempts=3, delay=1.0)
+def _at_cmd_ka2(cmd: str) -> str:
+  # capa 1 (KA2, como bukapilot): el modem EC25 lo maneja ModemManager; los AT van por mmcli
+  import subprocess
+  return subprocess.check_output(f"mmcli -m any --timeout 30 --command='{cmd}'", shell=True, encoding="utf8")
+
+
 @retry(attempts=5, delay=1.0)
 def at_cmd(cmd: str) -> str:
+  if KA2:
+    return _at_cmd_ka2(cmd)
   with os.fdopen(os.open(AT_LOCK, os.O_CREAT | os.O_RDWR, 0o666), "r+") as lock:
     fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
     with Serial(AT_PORT, baudrate=115200, timeout=5) as ser:
@@ -199,7 +209,8 @@ def main() -> NoReturn:
   def cleanup(sig, frame):
     cloudlog.warning("caught sig disabling quectel gps")
 
-    gpio_set(GPIO.GNSS_PWR_EN, False)
+    if not KA2:  # capa 1: en el KA2 ese numero de pin es otra cosa
+      gpio_set(GPIO.GNSS_PWR_EN, False)
     try:
       teardown_quectel(diag)
       cloudlog.warning("quectel cleanup done")
@@ -214,8 +225,9 @@ def main() -> NoReturn:
   diag = ModemDiag()
   setup_quectel(diag)
   cloudlog.warning("quectel setup done")
-  gpio_init(GPIO.GNSS_PWR_EN, True)
-  gpio_set(GPIO.GNSS_PWR_EN, True)
+  if not KA2:  # capa 1: en el KA2 ese numero de pin es otra cosa
+    gpio_init(GPIO.GNSS_PWR_EN, True)
+    gpio_set(GPIO.GNSS_PWR_EN, True)
 
   pm = messaging.PubMaster(['qcomGnss', 'gpsLocation'])
 
