@@ -365,7 +365,7 @@ void cameras_init(VisionIpcServer *v, MultiCameraState *s) {
   s->driver_cam.camera_init(v, VISION_STREAM_DRIVER);
   s->road_cam.camera_init(v, VISION_STREAM_ROAD);
   s->wide_road_cam.camera_init(v, VISION_STREAM_WIDE_ROAD);
-  s->pm = new PubMaster({"roadCameraState", "driverCameraState", "wideRoadCameraState", "thumbnail"});
+  s->pm = new PubMaster({"narrowRoadCameraState", "cabinCameraState", "wideRoadCameraState", "thumbnail"});
 }
 
 bool cameras_open(MultiCameraState *s) {
@@ -423,17 +423,17 @@ void cameras_close(MultiCameraState *s) {
 
 static void process_driver_camera(MultiCameraState *s, CameraState *c) {
   MessageBuilder msg;
-  auto framed = msg.initEvent().initDriverCameraState();
+  auto framed = msg.initEvent().initCabinCameraState();
   fill_frame_data(framed, c->buf.cur_frame_data);
-  s->pm->send("driverCameraState", msg);
+  s->pm->send("cabinCameraState", msg);
 }
 
 static void process_road_camera(MultiCameraState *s, CameraState *c) {
   const CameraBuf *b = &c->buf;
   MessageBuilder msg;
-  auto framed = c == &s->road_cam ? msg.initEvent().initRoadCameraState() : msg.initEvent().initWideRoadCameraState();
+  auto framed = c == &s->road_cam ? msg.initEvent().initNarrowRoadCameraState() : msg.initEvent().initWideRoadCameraState();
   fill_frame_data(framed, b->cur_frame_data);
-  s->pm->send(c == &s->road_cam ? "roadCameraState" : "wideRoadCameraState", msg);
+  s->pm->send(c == &s->road_cam ? "narrowRoadCameraState" : "wideRoadCameraState", msg);
 }
 
 void cameras_run(MultiCameraState *s) {
