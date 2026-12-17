@@ -4,6 +4,12 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 
 source "$DIR/launch_env.sh"
 
+# capa 1 (KA2): el sistema del KA2 activa el venv de bukapilot (/usr/local/venv, numpy 1);
+# openpilot 1.0 usa su propio venv con numpy 2. El KA2 no tiene /AGNOS: no se toca el sistema base.
+if [ -f /KA2 ] && [ -f /data/op1-venv/bin/activate ]; then
+  source /data/op1-venv/bin/activate
+fi
+
 function agnos_init {
   # TODO: move this to agnos
   sudo rm -f /data/etc/NetworkManager/system-connections/*.nmmeta
