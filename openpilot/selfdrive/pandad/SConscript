@@ -2,7 +2,12 @@ Import('env', 'arch', 'common', 'messaging')
 
 if arch != "Darwin":
   libs = [common, messaging, 'pthread']
-  panda = env.Library('panda', ['panda.cc', 'spi.cc'])
+  panda_src = ['panda.cc', 'spi.cc']
+  if arch == "ka2_arm64":
+    # capa 1: la panda del KA2 esta conectada por USB (1.0 solo trae SPI)
+    panda_src.append('panda_usb.cc')
+    libs.append('usb-1.0')
+  panda = env.Library('panda', panda_src)
 
   env.Program('pandad', ['main.cc', 'pandad.cc', 'panda_safety.cc'], LIBS=[panda] + libs)
 

@@ -14,6 +14,12 @@
 #include "panda/board/health.h"
 #include "panda/board/can.h"
 #include "selfdrive/pandad/panda_comms.h"
+#ifdef RK3588
+#include "selfdrive/pandad/panda_usb.h"  // capa 1: la panda del KA2 va por USB
+using PandaHandle = PandaUsbHandle;
+#else
+using PandaHandle = PandaSpiHandle;
+#endif
 
 #define USB_TX_SOFT_LIMIT   (0x100U)
 #define USBPACKET_MAX_SIZE  (0x40)
@@ -45,7 +51,7 @@ struct can_frame {
 
 class Panda {
 private:
-  std::unique_ptr<PandaSpiHandle> handle;
+  std::unique_ptr<PandaHandle> handle;
 
 public:
   Panda(std::string serial);

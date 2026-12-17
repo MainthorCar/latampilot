@@ -7,7 +7,7 @@ import subprocess
 from panda import Panda, PandaDFU
 from openpilot.common.basedir import BASEDIR
 from openpilot.common.params import Params
-from openpilot.common.hardware import HARDWARE
+from openpilot.common.hardware import HARDWARE, KA2
 from openpilot.common.swaglog import cloudlog
 
 
@@ -35,6 +35,12 @@ def panda_ready() -> bool:
 def flash_panda() -> None:
   """Reflash bootstub + app from the ST bootloader. Works from any state the panda can be in."""
   cloudlog.warning("flashing panda")
+  if KA2:
+    # capa 1: la Kedua no tiene pin para entrar en DFU; se graba por USB pasando por el bootstub (como 0.10.3)
+    with Panda(cli=False) as p:
+      p.flash()
+    cloudlog.warning("done flashing panda")
+    return
   HARDWARE.recover_internal_panda()
   assert Panda.wait_for_dfu(None, timeout=5), "panda didn't enter DFU"
   with PandaDFU(None) as dfu:

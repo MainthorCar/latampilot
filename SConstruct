@@ -13,6 +13,8 @@ import SCons.Errors
 from SCons.Defaults import _stripixes
 
 COMMA_HARDWARE = os.path.isfile('/AGNOS')
+# capa 1: KommuAssist2 (RK3588). OPENPILOT_KA2=1 fuerza el modo KA2 para probar en otra maquina
+KA2 = os.path.isfile('/KA2') or os.environ.get('OPENPILOT_KA2') == '1'
 
 SCons.Warnings.warningAsException(True)
 
@@ -27,7 +29,7 @@ release = not os.path.exists(File('#.gitmodules').abspath) # file absent on rele
 AddOption('--minimal',
           action='store_false',
           dest='extras',
-          default=(not COMMA_HARDWARE and not release),
+          default=(not COMMA_HARDWARE and not KA2 and not release),
           help='the minimum build to run openpilot. no tests, tools, etc.')
 
 submodule_python_paths = [
@@ -51,8 +53,11 @@ if platform.system() == "Darwin":
   arch = "Darwin"
 elif arch == "aarch64" and COMMA_HARDWARE:
   arch = "comma_arm64"
+elif KA2:
+  arch = "ka2_arm64"
 assert arch in [
   "comma_arm64",  # linux comma hardware (AGNOS) arm64
+  "ka2_arm64",    # capa 1: KommuAssist2, RK3588 arm64
   "aarch64",      # linux pc arm64
   "x86_64",       # linux pc x64
   "Darwin",       # macOS arm64 (x86 not supported)
@@ -173,6 +178,12 @@ if arch == "comma_arm64":
   arch_flags = ["-D__COMMA_HARDWARE__", "-mcpu=cortex-a57"]
   env.Append(CCFLAGS=arch_flags)
   env.Append(CXXFLAGS=arch_flags)
+elif arch == "ka2_arm64":
+  # capa 1 (Kommu): NPU (rknn), RGA y MPP de Rockchip
+  env.Append(CPPPATH=["#third_party/rknpu/include", "/usr/include/rockchip", "/usr/local/include/rockchip"])
+  env.Append(LIBPATH=["/usr/local/lib", "/usr/lib/aarch64-linux-gnu"])
+  env.Append(CCFLAGS=["-DRK3588"])
+  env.Append(CXXFLAGS=["-DRK3588"])
 elif arch == "Darwin":
   env.Append(LIBPATH=[
     "/System/Library/Frameworks/OpenGL.framework/Libraries",
@@ -279,8 +290,10 @@ SConscript([
   'openpilot/system/loggerd/SConscript',
 ])
 
-if arch == "comma_arm64":
+if arch in ("comma_arm64", "ka2_arm64"):
   SConscript(['openpilot/system/camerad/SConscript'])
+if arch == "ka2_arm64":
+  SConscript(['openpilot/system/sidecamerad/SConscript'])  # capa 1: camaras laterales del KA2
 
 # Build selfdrive
 SConscript([
@@ -292,7 +305,7 @@ SConscript([
 ])
 
 # Build desktop-only tools
-if GetOption('extras') and arch != "comma_arm64":
+if GetOption('extras') and arch not in ("comma_arm64", "ka2_arm64"):
   SConscript([
     'openpilot/tools/replay/SConscript',
     'openpilot/tools/cabana/SConscript',

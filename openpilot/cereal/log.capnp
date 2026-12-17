@@ -631,6 +631,7 @@ struct PandaState @0xa7649e2575e4591e {
     redPandaV2 @8;
     tres @9;
     cuatro @10;
+    kedua @11;  # capa 1: panda del KommuAssist2
   }
 
   enum HarnessStatus {
