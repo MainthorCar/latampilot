@@ -36,7 +36,7 @@ PandaUsbHandle::PandaUsbHandle(std::string serial) {
   // connect by serial
   num_devices = libusb_get_device_list(ctx, &dev_list);
   if (num_devices < 0) { goto fail; }
-  for (size_t i = 0; i < num_devices; ++i) {
+  for (ssize_t i = 0; i < num_devices; ++i) {
     libusb_device_descriptor desc;
     libusb_get_device_descriptor(dev_list[i], &desc);
     if (desc.idVendor == 0x3801 && desc.idProduct == 0xddcc) {
@@ -109,7 +109,7 @@ std::vector<std::string> PandaUsbHandle::list() {
     LOGE("libusb can't get device list");
     goto finish;
   }
-  for (size_t i = 0; i < num_devices; ++i) {
+  for (ssize_t i = 0; i < num_devices; ++i) {
     libusb_device *device = dev_list[i];
     libusb_device_descriptor desc;
     libusb_get_device_descriptor(device, &desc);
