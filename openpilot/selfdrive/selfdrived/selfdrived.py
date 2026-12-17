@@ -25,10 +25,17 @@ from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroa
 
 from openpilot.common.version import get_build_metadata
 from openpilot.common.hardware import HARDWARE
+from openpilot.common.hardware import KA2  # capa Kommu
+
+from openpilot.selfdrive.controls.lib.alc_helper import ALCHelper  # capa Kommu
 
 REPLAY = "REPLAY" in os.environ
 SIMULATION = "SIMULATION" in os.environ
 TESTING_CLOSET = "TESTING_CLOSET" in os.environ
+IGNORE_RELAY_MALFUNCTION_IN_REPLAY = REPLAY and ("IGNORE_RELAY_MALFUNCTION_IN_REPLAY" in os.environ)
+
+# Vision/locationd need time to stabilize after onroad entry (boot, offroad->onroad).
+POSENET_ONROAD_GRACE_S = 30.0
 
 LONGITUDINAL_PERSONALITY_MAP = {v: k for k, v in log.LongitudinalPersonality.schema.enumerants.items()}
 
@@ -85,16 +92,23 @@ class SelfdriveD:
     ignore = self.sensor_packets + self.gps_packets + ['alertDebug', 'lateralManeuverPlan']
     if SIMULATION:
       ignore += ['cabinCameraState', 'managerState']
-    if REPLAY:
-      # no vipc in replay will make them ignored anyways
+    if REPLAY and not KA2:
+      # no vipc in replay will make them ignored anyways (capa Kommu: el KA2 en replay usa camerad real)
       ignore += ['narrowRoadCameraState', 'wideRoadCameraState']
+
+    # capa Kommu: el KA2 puede correr el monitoreo por debajo de la frecuencia nominal;
+    # se siguen exigiendo vivo/valido, solo se relaja la frecuencia promedio
+    ignore_avg_freq = list(ignore)
+    if KA2:
+      ignore_avg_freq += ['driverMonitoringState']
+
     self.sm = messaging.SubMaster(['deviceState', 'pandaStates', 'peripheralState', 'modelV2', 'extrinsicsCalibration',
                                    'carOutput', 'driverMonitoringState', 'longitudinalPlan', 'deviceMotion', 'lateralDelay',
                                    'managerState', 'vehicleParameters', 'radarState', 'lateralTorqueParameters',
                                    'controlsState', 'carControl', 'driverAssistance', 'alertDebug', 'userBookmark',
                                    'lateralManeuverPlan'] + \
                                    self.camera_packets + self.sensor_packets + self.gps_packets,
-                                  ignore_alive=ignore, ignore_avg_freq=ignore,
+                                  ignore_alive=ignore, ignore_avg_freq=ignore_avg_freq,
                                   ignore_valid=ignore, frequency=int(1/DT_CTRL))
 
     # read params
@@ -118,6 +132,8 @@ class SelfdriveD:
     self.initialized = False
     self.enabled = False
     self.active = False
+    self.started_prev = False
+    self.onroad_started_mono: float | None = None
     self.mismatch_counter = 0
     self.cruise_mismatch_counter = 0
     self.last_steering_pressed_frame = 0
@@ -150,6 +166,9 @@ class SelfdriveD:
       self.events.add(EventName.carUnrecognized, static=True)
     elif self.CP.passive:
       self.events.add(EventName.dashcamMode, static=True)
+
+    self.alc_helper = ALCHelper()
+    self.alc_active = False
 
   def update_events(self, CS):
     """Compute onroadEvents from carState"""
@@ -273,8 +292,8 @@ class SelfdriveD:
     if self.sm['deviceState'].memoryUsagePercent > 90 and not SIMULATION:
       self.events.add(EventName.lowMemory)
 
-    # Alert if fan isn't spinning for 5 seconds
-    if self.sm['peripheralState'].pandaType != log.PandaState.PandaType.unknown:
+    # Alert if fan isn't spinning for 5 seconds (KA2 has no fan, skip)
+    if not KA2 and self.sm['peripheralState'].pandaType != log.PandaState.PandaType.unknown:
       if self.sm['peripheralState'].fanSpeedRpm < 500 and self.sm['deviceState'].fanSpeedPercentDesired > 50:
         # allow enough time for the fan controller in the panda to recover from stalls
         if (self.sm.frame - self.last_functional_fan_frame) * DT_CTRL > 15.0:
@@ -320,8 +339,10 @@ class SelfdriveD:
       self.events.add(EventName.excessiveActuation)
     # ******************************************************************************************
 
+    self.alc_active = self.alc_helper.update(CS, self.sm['modelV2'].meta.laneChangeState, self.active)
+
     # Handle lane change
-    if self.sm['modelV2'].meta.laneChangeState == LaneChangeState.preLaneChange:
+    if self.sm['modelV2'].meta.laneChangeState == LaneChangeState.preLaneChange and self.alc_active:
       direction = self.sm['modelV2'].meta.laneChangeDirection
       if (CS.leftBlindspot and direction == LaneChangeDirection.left) or \
          (CS.rightBlindspot and direction == LaneChangeDirection.right):
@@ -332,7 +353,7 @@ class SelfdriveD:
         else:
           self.events.add(EventName.preLaneChangeRight)
     elif self.sm['modelV2'].meta.laneChangeState in (LaneChangeState.laneChangeStarting,
-                                                    LaneChangeState.laneChangeFinishing):
+                                                    LaneChangeState.laneChangeFinishing) and self.alc_active:
       self.events.add(EventName.laneChange)
 
     for i, pandaState in enumerate(self.sm['pandaStates']):
@@ -348,7 +369,7 @@ class SelfdriveD:
       if (safety_mismatch and self.sm.frame*DT_CTRL > 10.) or pandaState.safetyRxChecksInvalid or self.mismatch_counter >= 200:
         self.events.add(EventName.controlsMismatch)
 
-      if log.PandaState.FaultType.relayMalfunction in pandaState.faults:
+      if (not IGNORE_RELAY_MALFUNCTION_IN_REPLAY) and (log.PandaState.FaultType.relayMalfunction in pandaState.faults):
         self.events.add(EventName.relayMalfunction)
 
     # Handle HW and system malfunctions
@@ -412,9 +433,11 @@ class SelfdriveD:
 
     if not self.CP.notCar and not big_model_settling:  # localization has nothing to work with during the load
       # the defaults of a message that was never received are not a localizer failure
-      if self.sm.seen['deviceMotion'] and not self.sm['deviceMotion'].posenetOK:
+      # capa Kommu: la vision y locationd necesitan unos segundos al arrancar
+      in_posenet_grace = self.onroad_started_mono is not None and (time.monotonic() - self.onroad_started_mono) < POSENET_ONROAD_GRACE_S
+      if not in_posenet_grace and self.sm.seen['deviceMotion'] and not self.sm['deviceMotion'].posenetOK:
         self.events.add(EventName.posenetInvalid)
-      if self.sm.seen['deviceMotion'] and not self.sm['deviceMotion'].inputsOK:
+      if not in_posenet_grace and self.sm.seen['deviceMotion'] and not self.sm['deviceMotion'].inputsOK:
         self.events.add(EventName.locationdTemporaryError)
       if (self.sm.seen['vehicleParameters'] and not self.sm['vehicleParameters'].valid and cal_status == log.ExtrinsicsCalibration.Status.calibrated and
           not TESTING_CLOSET and (not SIMULATION or REPLAY)):
@@ -467,12 +490,24 @@ class SelfdriveD:
       if self.sm['modelV2'].frameDropPerc > 1 and not big_model_settling:
         self.events.add(EventName.modeldLagging)
 
-    # Decrement personality on distance button press
+    # Stock follow-distance from car (e.g. HUD gap bars). -1 means no override; keep param personality.
+    if CS.personality != -1 and self.personality != CS.personality:
+      self.personality = CS.personality
+      self.params.put('LongitudinalPersonality', self.personality)
+
+    # Decrement personality on distance button press (OP longitudinal only)
     if self.CP.openpilotLongitudinalControl:
       if any(not be.pressed and be.type == ButtonType.gapAdjustCruise for be in CS.buttonEvents):
-        self.personality = (self.personality - 1) % 3
+        if CS.personality != -1:  # capa Kommu: el auto manda la distancia
+          self.personality = CS.personality
+        else:
+          self.personality = (self.personality - 1) % 3
         self.params.put('LongitudinalPersonality', self.personality)
         self.events.add(EventName.personalityChanged)
+
+    # Send an alert when turn signal is on (ALC not active or ALC disabled)
+    if self.enabled and not self.active and CS.leftBlinker != CS.rightBlinker and not CS.standstill and not getattr(CS, "lkaDisabled", False):
+      self.events.add(EventName.blinkerSteerRequired)
 
   def data_sample(self):
     _car_state = messaging.recv_one(self.car_state_sock)
@@ -480,10 +515,29 @@ class SelfdriveD:
 
     self.sm.update(0)
 
+    if self.sm.updated['deviceState']:
+      started = self.sm['deviceState'].started
+      if started and not self.started_prev:
+        self.onroad_started_mono = time.monotonic()
+      elif not started:
+        self.onroad_started_mono = None
+      self.started_prev = started
+
     if not self.initialized:
       all_valid = CS.canValid and self.sm.all_checks()
-      timed_out = self.sm.frame * DT_CTRL > 6.
-      if all_valid or timed_out or (SIMULATION and not REPLAY):
+      init_timeout = 30. if KA2 else (15. if TESTING_CLOSET else 6.)
+      timed_out = self.sm.frame * DT_CTRL > init_timeout
+      cameras_ready = (
+        self.sm.alive['narrowRoadCameraState']
+        or 'narrowRoadCameraState' in self.sm.ignore_alive
+      )
+      pose_ready = self.sm.alive['deviceMotion'] and self.sm.valid['deviceMotion']
+      can_initialize = all_valid or (SIMULATION and not REPLAY)
+      if KA2:
+        can_initialize = can_initialize or (timed_out and cameras_ready and pose_ready)
+      elif timed_out:
+        can_initialize = can_initialize or timed_out
+      if can_initialize:
         available_streams = VisionIpcClient.available_streams("camerad", block=False)
         if VisionStreamType.VISION_STREAM_NARROW_ROAD not in available_streams:
           self.sm.ignore_alive.append('narrowRoadCameraState')
@@ -568,6 +622,7 @@ class SelfdriveD:
     self.update_events(CS)
     if not self.CP.passive and self.initialized:
       self.enabled, self.active = self.state_machine.update(self.events)
+    self.active = self.active and (self.alc_active or CS.leftBlinker == CS.rightBlinker) and not getattr(CS, "lkaDisabled", False)
     self.update_alerts(CS)
 
     self.publish_selfdriveState(CS)

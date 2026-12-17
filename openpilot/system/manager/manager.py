@@ -11,14 +11,17 @@ import openpilot.cereal.messaging as messaging
 from openpilot.common.utils import atomic_write
 from openpilot.common.params import Params, ParamKeyFlag
 from openpilot.common.text_window import TextWindow
-from openpilot.common.hardware import HARDWARE
+from openpilot.common.hardware import HARDWARE, KA2
 from openpilot.system.manager.helpers import unblock_stdout, save_bootlog
 from openpilot.system.manager.process import ensure_running
 from openpilot.system.manager.process_config import managed_processes
 from openpilot.system.athena.registration import register, UNREGISTERED_DONGLE_ID
+if KA2:  # capa Kommu: el KA2 se registra en la nube de Kommu
+  from openpilot.system.athena.registration_kommu import register  # noqa: F811
 from openpilot.common.swaglog import cloudlog, add_file_handler
 from openpilot.common.version import get_build_metadata
 from openpilot.common.hardware.hw import Paths
+from openpilot.common.features import Features
 
 
 def manager_init() -> None:
@@ -33,6 +36,9 @@ def manager_init() -> None:
   params.clear_all(ParamKeyFlag.CLEAR_ON_IGNITION_ON)
   if build_metadata.release_channel:
     params.clear_all(ParamKeyFlag.DEVELOPMENT_ONLY)
+
+  if KA2:
+    params.put_bool("UbloxAvailable", False)
 
   if params.get_bool("RecordFrontLock"):
     params.put_bool("RecordFront", True, block=True)
@@ -64,6 +70,9 @@ def manager_init() -> None:
   params.put_bool("IsTestedBranch", build_metadata.tested_channel, block=True)
   params.put_bool("IsReleaseBranch", build_metadata.release_channel, block=True)
   params.put("HardwareSerial", serial, block=True)
+
+  # feature package
+  Features().validate_and_clean_features()
 
   # set dongle id
   reg_res = register(show_spinner=True)
@@ -138,13 +147,22 @@ def manager_thread() -> None:
       params.clear_all(ParamKeyFlag.CLEAR_ON_IGNITION_ON)
 
     # update offroad state for services that don't subscribe to deviceState
-    if started != started_prev:
-      params.put_bool("IsOffroad", not started, block=True)
+    # capa Kommu: al arrancar se avisa antes de prender los procesos; al apagar, IsOffroad se
+    # escribe despues de que terminan los de vision (ver mas abajo)
+    if started and not started_prev:
+      params.put_bool("IsOffroad", False, block=True)
+      params.put_bool("IsOnroad", True, block=True)
 
+    went_offroad = not started and started_prev  # capa Kommu
     started_prev = started
     ignition_prev = ignition
 
     ensure_running(managed_processes.values(), started, params=params, CP=sm['carParams'], not_run=ignore)
+
+    # capa Kommu: los procesos de vision ya terminaron (ensure_running espera), recien ahora offroad
+    if went_offroad:
+      params.put_bool("IsOnroad", False, block=True)
+      params.put_bool("IsOffroad", True, block=True)
 
     running = ' '.join("{}{}\u001b[0m".format("\u001b[32m" if p.proc.is_alive() else "\u001b[31m", p.name)
                        for p in managed_processes.values() if p.proc)
