@@ -185,6 +185,7 @@ struct InitData {
     pc @5;
     tizi @6;  # comma 3X
     mici @7;  # comma four
+    ka2 @8;   # capa 1: KommuAssist2 (mismo numero que Kommu)
   }
 
   deprecated :group {
