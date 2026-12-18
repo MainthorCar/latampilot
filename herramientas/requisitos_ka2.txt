@@ -1,0 +1,11 @@
+# capa 1 (KA2): paquetes de Python que usa lo de Kommu y no estan en pyproject de comma.
+# Mismas versiones que el venv de bukapilot en el KA2 (/usr/local/venv) al 17-12-2026.
+msgpack==1.2.3
+dbus-python==1.5.0
+bluezero==0.9.1
+psutil==7.2.2
+pycryptodome==3.24.0
+pygobject==3.50.1
+spidev==3.8
+pyserial==3.5
+smbus2==0.6.1
