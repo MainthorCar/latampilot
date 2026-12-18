@@ -535,11 +535,6 @@ class SelfdriveD:
       can_initialize = all_valid or (SIMULATION and not REPLAY)
       if KA2:
         can_initialize = can_initialize or (timed_out and cameras_ready and pose_ready)
-        # capa 1 (KA2): red de seguridad. Si algo no arranca (17-12: sensores caidos -> deviceMotion
-        # invalido), sin inicializar la panda queda en elm327 y el auto pierde tambien su ACC/LKA de fabrica.
-        # A los 60 s se inicializa igual: openpilot no se puede activar (quedan los avisos), pero la panda
-        # pasa al modo del auto y el sistema original vuelve a funcionar.
-        can_initialize = can_initialize or self.sm.frame * DT_CTRL > 60.
       elif timed_out:
         can_initialize = can_initialize or timed_out
       if can_initialize:
