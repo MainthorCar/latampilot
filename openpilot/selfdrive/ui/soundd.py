@@ -221,7 +221,17 @@ class Soundd:
     # reload sounddevice to reinitialize portaudio
     sd._terminate()
     sd._initialize()
-    return sd.OutputStream(channels=1, samplerate=SAMPLE_RATE, callback=self.callback, blocksize=SAMPLE_BUFFER)
+    device = None
+    if KA2:
+      # capa 1: en el KA2 abrir siempre el parlante (ALSA "default" -> es8388). Si el sistema elige solo,
+      # a veces toma la salida de video DP (visto el 18-12: device=1 rockchip-dp0, sin sonido en todo el viaje).
+      outs = [(i, d[name]) for i, d in enumerate(sd.query_devices()) if d[max_output_channels] > 0]
+      device = next((i for i, n in outs if n == default), None)
+      if device is None:
+        device = next((i for i, n in outs if es8388 in n), None)
+      if device is None:
+        raise RuntimeError(f"soundd: parlante del KA2 todavia no disponible, salidas: {outs}")
+    return sd.OutputStream(device=device, channels=1, samplerate=SAMPLE_RATE, callback=self.callback, blocksize=SAMPLE_BUFFER)
 
   def soundd_thread(self):
     # sounddevice must be imported after forking processes
