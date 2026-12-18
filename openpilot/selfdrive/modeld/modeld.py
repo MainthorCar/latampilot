@@ -81,9 +81,9 @@ def drive_path_offset_pix(offset_m: float, model_fl: float) -> float:
 
 
 def apply_parallel_output_shift(model_output: dict[str, np.ndarray], offset_m: float) -> None:
-  if offset_m and (delta := offset_m - (plan := model_output[plan][0])[0, (yc := Plan.POSITION.start + 1)]):
+  if offset_m and (delta := offset_m - (plan := model_output["plan"][0])[0, (yc := Plan.POSITION.start + 1)]):
     plan[:, yc] += delta
-    (ll := model_output[lane_lines][0])[1, :, 1] += delta
+    (ll := model_output["lane_lines"][0])[1, :, 1] += delta
     ll[2, :, 1] += delta
 
 
