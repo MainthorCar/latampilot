@@ -176,7 +176,9 @@ def teardown_quectel(diag):
 
 def wait_for_modem():
   cloudlog.warning("waiting for modem to come up")
-  while not os.path.exists(AT_PORT):
+  # capa 1: en el KA2 no existe /dev/modem_at0 (el modem lo maneja ModemManager y los AT van por mmcli);
+  # antes se quedaba esperando ese archivo para siempre y el GPS nunca arrancaba (visto en el viaje del 18-12)
+  while not KA2 and not os.path.exists(AT_PORT):
     time.sleep(0.5)
   # wait until the modem GNSS subsystem responds
   while True:
