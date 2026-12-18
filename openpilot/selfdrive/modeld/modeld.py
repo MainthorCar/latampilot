@@ -38,7 +38,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import config_realtime_process, DT_MDL
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
-from openpilot.common.transformations.model import get_warp_matrix
+from openpilot.common.transformations.model import get_warp_matrix, medmodel_fl, sbigmodel_fl, calib_from_medmodel, calib_from_sbigmodel
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, should_stop, smooth_value, get_curvature_from_plan
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
@@ -51,6 +51,59 @@ SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 LAT_SMOOTH_SECONDS = 0.0
 LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
+
+# capa Kommu: la camara del KA2 no esta en el centro del parabrisas; se corre la imagen del modelo
+KA2_MODEL_X_OFFSET_PIX = -30.0 if KA2 else 0.0
+
+# capa 3 (T1, del Kommu del usuario 08-12): corrimiento lateral real del auto. + = auto mas a la DERECHA
+T1_LATERAL_SHIFT_M = -0.05 if KA2 else 0.0
+
+
+def t1_lateral_shift(warp, calib_from_model, x_offset_pix, shift_m, height_m):
+  # rayo_real = S @ rayo_modelo; para puntos de la calle equivale a mover la camara de costado.
+  if not shift_m:
+    return warp
+  T = np.array([[1.0, 0.0, float(x_offset_pix)], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+  A = np.asarray(calib_from_model, dtype=np.float64) @ T
+  S = np.eye(3)
+  S[1, 2] = -float(shift_m) / float(height_m)
+  return np.asarray(warp, dtype=np.float64) @ np.linalg.inv(A) @ S @ A
+
+
+# capa Kommu: "Desplazamiento" de la app (DrivePathOffset). Paso fino de 0.01 del T1 (06-12)
+DRIVE_PATH_OFFSET_LIMIT_M = 0.25
+DRIVE_PATH_OFFSET_STEP = 0.01
+DRIVE_PATH_OFFSET_REF_X_M = 20.0
+
+
+def drive_path_offset_pix(offset_m: float, model_fl: float) -> float:
+  return 0.0 if not offset_m else model_fl * offset_m / DRIVE_PATH_OFFSET_REF_X_M
+
+
+def apply_parallel_output_shift(model_output: dict[str, np.ndarray], offset_m: float) -> None:
+  if offset_m and (delta := offset_m - (plan := model_output[plan][0])[0, (yc := Plan.POSITION.start + 1)]):
+    plan[:, yc] += delta
+    (ll := model_output[lane_lines][0])[1, :, 1] += delta
+    ll[2, :, 1] += delta
+
+
+def read_drive_path_offset(params: Params) -> float:
+  raw = params.get("DrivePathOffset")
+  try:
+    val = float(raw or "0.0")
+    if not -DRIVE_PATH_OFFSET_LIMIT_M <= val <= DRIVE_PATH_OFFSET_LIMIT_M:
+      raise ValueError
+    steps = int(round(2 * DRIVE_PATH_OFFSET_LIMIT_M / DRIVE_PATH_OFFSET_STEP))
+    if not 0 <= (idx := int(round((val + DRIVE_PATH_OFFSET_LIMIT_M) / DRIVE_PATH_OFFSET_STEP))) <= steps:
+      raise ValueError
+    val = round(-DRIVE_PATH_OFFSET_LIMIT_M + idx * DRIVE_PATH_OFFSET_STEP, 2)
+  except (TypeError, ValueError):
+    cloudlog.warning("DrivePathOffset invalid (%r), resetting to 0.0", raw)
+    val = 0.0
+
+  if (stored := "0.0" if val == 0.0 else f"{val:.2f}") != raw:
+    params.put("DrivePathOffset", stored)
+  return val
 BIG_MODEL_TIMEOUT = 60
 
 
@@ -358,13 +411,20 @@ def main(demo=False):
   # TODO this needs more thought, use .2s extra for now to estimate other delays
   # TODO Move smooth seconds to action function
   long_delay = CP.longitudinalActuatorDelay + LONG_SMOOTH_SECONDS
+
+  drive_path_offset = read_drive_path_offset(params)
+  drive_path_pix_main, drive_path_pix_extra = (drive_path_offset_pix(drive_path_offset, fl) for fl in (medmodel_fl, sbigmodel_fl))
+  cloudlog.info("modeld centrado: camara KA2 %.1f px, T1 %.2f m, DrivePathOffset %.2f m (%.3f/%.3f px)",
+                KA2_MODEL_X_OFFSET_PIX, T1_LATERAL_SHIFT_M, drive_path_offset, drive_path_pix_main, drive_path_pix_extra)
+  out_of_sync_reported = False
+  t1_umbral, t1_dist = 25000000, []  # capa 3 (T1 sincro): umbral de pareo de camaras que se ajusta solo
   prev_action = log.ModelDataV2.Action()
 
   DH = DesireHelper()
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame
-    while meta_main.timestamp_sof < meta_extra.timestamp_sof + 25000000:
+    while meta_main.timestamp_sof < meta_extra.timestamp_sof + t1_umbral:  # T1 sincro
       buf_main = vipc_client_main.recv()
       meta_main = FrameMeta(vipc_client_main)
       if buf_main is None:
@@ -379,16 +439,26 @@ def main(demo=False):
       while True:
         buf_extra = vipc_client_extra.recv()
         meta_extra = FrameMeta(vipc_client_extra)
-        if buf_extra is None or meta_main.timestamp_sof < meta_extra.timestamp_sof + 25000000:
+        if buf_extra is None or meta_main.timestamp_sof < meta_extra.timestamp_sof + t1_umbral:  # T1 sincro
           break
 
       if buf_extra is None:
         cloudlog.debug("vipc_client_extra no frame")
         continue
 
-      if abs(meta_main.timestamp_sof - meta_extra.timestamp_sof) > 10000000:
+      # T1 sincro: si el par quedo pegado al umbral (desfase de camaras ~25 ms), mover el umbral medio cuadro
+      t1_dist.append((meta_main.timestamp_sof - meta_extra.timestamp_sof - t1_umbral) % 50000000)
+      if len(t1_dist) >= 20:
+        _d = sorted(t1_dist)[len(t1_dist) // 2]
+        if min(_d, 50000000 - _d) < 10000000:
+          t1_umbral = int((t1_umbral + _d + 25000000) % 50000000)
+          cloudlog.error(f"T1 sincro: umbral de camaras movido a {t1_umbral / 1e6:.1f} ms")
+        t1_dist.clear()
+
+      if abs(meta_main.timestamp_sof - meta_extra.timestamp_sof) > 10000000 and not out_of_sync_reported:  # capa Kommu: avisar una vez
         cloudlog.error(f"frames out of sync! main: {meta_main.frame_id} ({meta_main.timestamp_sof / 1e9:.5f}),\
                          extra: {meta_extra.frame_id} ({meta_extra.timestamp_sof / 1e9:.5f})")
+        out_of_sync_reported = True
 
     else:
       # Use single camera
@@ -405,10 +475,16 @@ def main(demo=False):
       device_from_calib_euler = np.array(sm["extrinsicsCalibration"].rpyCalib, dtype=np.float32)
       dc = DEVICE_CAMERAS[(str(sm['deviceState'].deviceType), str(sm['narrowRoadCameraState'].sensor))]
       main_intrinsics = dc.wide_road.intrinsics if main_wide_camera else dc.narrow_road.intrinsics
-      model_transform_main = get_warp_matrix(device_from_calib_euler, main_intrinsics, False).astype(np.float32)
+      x_off_main = KA2_MODEL_X_OFFSET_PIX - drive_path_pix_main
+      x_off_extra = KA2_MODEL_X_OFFSET_PIX - drive_path_pix_extra
+      _h = list(sm["extrinsicsCalibration"].height)
+      cam_height = float(_h[0]) if _h and 0.5 < _h[0] < 3.0 else 1.22
+      model_transform_main = get_warp_matrix(device_from_calib_euler, main_intrinsics, False, x_offset_pix=x_off_main)
+      model_transform_main = t1_lateral_shift(model_transform_main, calib_from_medmodel, x_off_main, T1_LATERAL_SHIFT_M, cam_height).astype(np.float32)
       has_wide_camera = use_extra_client or main_wide_camera
       extra_intrinsics = dc.wide_road.intrinsics if has_wide_camera else dc.narrow_road.intrinsics
-      model_transform_extra = get_warp_matrix(device_from_calib_euler, extra_intrinsics, True).astype(np.float32)
+      model_transform_extra = get_warp_matrix(device_from_calib_euler, extra_intrinsics, True, x_offset_pix=x_off_extra)
+      model_transform_extra = t1_lateral_shift(model_transform_extra, calib_from_sbigmodel, x_off_extra, T1_LATERAL_SHIFT_M, cam_height).astype(np.float32)
       extrinsics_calibration_seen = True
 
     traffic_convention = np.zeros(2)
@@ -467,6 +543,7 @@ def main(demo=False):
 
       if not sm['carControl'].latActive:
         prev_action.desiredCurvature = sm['controlsState'].curvature
+      apply_parallel_output_shift(model_output, drive_path_offset)  # capa Kommu
       action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego)
       prev_action = action
       fill_model_msg(modelv2_send, model_output, action,
