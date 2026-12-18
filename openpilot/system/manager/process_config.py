@@ -97,6 +97,7 @@ procs = [
   # capa 1: procesos propios del KA2 (de bukapilot jetour)
   PythonProcess("sidecamerad", "openpilot.system.sidecamerad", driverview, enabled=KA2 and os.getenv("SIDECAMERAD", "1") != "0"),
   PythonProcess("appbridged", "openpilot.selfdrive.appbridged.appbridged", always_run, enabled=KA2),
+  PythonProcess("vigia", "openpilot.system.vigia", always_run, enabled=KA2),  # capa 4: anota errores desde que prende
   PythonProcess("indicatord", "openpilot.common.hardware.ka2.status_led.indicatord", always_run, enabled=KA2),
 
   PythonProcess("modeld", "openpilot.selfdrive.modeld.modeld", only_onroad),
