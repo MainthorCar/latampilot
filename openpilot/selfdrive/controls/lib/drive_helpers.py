@@ -16,6 +16,13 @@ MAX_LATERAL_ACCEL_NO_ROLL = 3.0  # m/s^2
 def should_stop(v_ego: float, a_target: float) -> bool:
   return bool(v_ego < 0.3 and a_target < 0.1)
 
+def plan_should_stop(speeds, t_idxs, action_t: float, v_stopping: float = 0.05) -> bool:
+  # capa Kommu: regla de bukapilot para salir de una parada. Se queda quieto solo si el plan
+  # sigue en cero en action_t y un segundo despues. Con el semaforo en verde el plan cambia
+  # enseguida, pero la aceleracion pedida (should_stop) sigue en cero y no soltaba nunca.
+  return bool(np.interp(action_t, t_idxs, speeds) < v_stopping and
+              np.interp(action_t + 1.0, t_idxs, speeds) < v_stopping)
+
 def clamp(val, min_val, max_val):
   clamped_val = float(np.clip(val, min_val, max_val))
   return clamped_val, clamped_val != val
