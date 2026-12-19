@@ -1,3 +1,8 @@
+# Latampilot 1.0
+
+openpilot 1.0 adaptado al KommuAssist 2 del Jetour T1 i-DM. Detalle y versiones en [LATAMPILOT.md](LATAMPILOT.md).
+Lo que sigue es el texto original de openpilot.
+
 <div align="center" style="text-align: center;">
 
 <h1>openpilot</h1>

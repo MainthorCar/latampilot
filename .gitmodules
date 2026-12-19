@@ -1,12 +1,12 @@
 [submodule "panda"]
   path = panda
-  url = ../openpilot-ka2-panda.git
+  url = ../latampilot-panda.git
 [submodule "opendbc"]
   path = opendbc_repo
-  url = ../openpilot-ka2-opendbc.git
+  url = ../latampilot-opendbc.git
 [submodule "msgq"]
   path = msgq_repo
-  url = ../openpilot-ka2-msgq.git
+  url = ../latampilot-msgq.git
 [submodule "rednose_repo"]
   path = rednose_repo
   url = ../../commaai/rednose.git
