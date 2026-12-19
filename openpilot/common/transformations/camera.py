@@ -49,6 +49,8 @@ class DeviceCameraConfig:
 _ar_ox_fisheye = CameraConfig(1928, 1208, 567.0)  # focal length probably wrong? magnification is not consistent across frame
 _os_fisheye = CameraConfig(2688 // 2, 1520 // 2, 567.0 / 4 * 3)
 _ar_ox_config = DeviceCameraConfig(CameraConfig(1928, 1208, 2648.0), _ar_ox_fisheye, _ar_ox_fisheye)
+# capa 1 (KA2): la camara ancha del KA2 no lleva el lente de comma. Foco medido 19-12 en 4 videos (679-688)
+_ka2_config = DeviceCameraConfig(CameraConfig(1928, 1208, 2648.0), _ar_ox_fisheye, CameraConfig(1928, 1208, 683.0))
 _os_config = DeviceCameraConfig(CameraConfig(2688 // 2, 1520 // 2, 1522.0 * 3 / 4), _os_fisheye, _os_fisheye)
 _neo_config = DeviceCameraConfig(CameraConfig(1164, 874, 910.0), CameraConfig(816, 612, 650.0), _NoneCameraConfig())
 
@@ -70,6 +72,7 @@ DEVICE_CAMERAS: dict[tuple[str, str], DeviceCameraConfig] = {
 prods = itertools.product(('tici', 'tizi', 'mici', 'ka2'),  # capa 1: ka2 usa OX03C10 como tici
                         (('ar0231', _ar_ox_config), ('ox03c10', _ar_ox_config), ('os04c10', _os_config)))
 DEVICE_CAMERAS.update({(d, c[0]): c[1] for d, c in prods})
+DEVICE_CAMERAS[("ka2", "ox03c10")] = _ka2_config
 
 # device/mesh : x->forward, y-> right, z->down
 # view : x->right, y->down, z->forward

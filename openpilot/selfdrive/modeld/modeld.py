@@ -55,6 +55,21 @@ MIN_LAT_CONTROL_SPEED = 0.3
 # capa Kommu: la camara del KA2 no esta en el centro del parabrisas; se corre la imagen del modelo
 KA2_MODEL_X_OFFSET_PIX = -30.0 if KA2 else 0.0
 
+# la ancha usa un foco de modelo de la mitad (455 vs 910): el mismo angulo son la mitad de pixeles
+KA2_MODEL_X_OFFSET_PIX_WIDE = KA2_MODEL_X_OFFSET_PIX * sbigmodel_fl / medmodel_fl
+# giro de la camara ancha respecto de la principal (pitch, yaw, roll en grados), medido 19-12 en 4 videos
+KA2_WIDE_ROTATION_DEG = (1.53, -2.67, 0.12)
+
+
+def ka2_wide_rotation() -> np.ndarray:
+  # direccion en la camara principal -> direccion en la ancha (eje x derecha, y abajo, z adelante)
+  v = np.radians(KA2_WIDE_ROTATION_DEG)
+  ang = np.linalg.norm(v)
+  x, y, z = v / ang
+  k = np.array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]])
+  return np.eye(3) + np.sin(ang) * k + (1 - np.cos(ang)) * (k @ k)
+
+
 # capa 3 (T1, del Kommu del usuario 08-12): corrimiento lateral real del auto. + = auto mas a la DERECHA
 T1_LATERAL_SHIFT_M = -0.05 if KA2 else 0.0
 
@@ -479,13 +494,15 @@ def main(demo=False):
       dc = DEVICE_CAMERAS[(str(sm['deviceState'].deviceType), str(sm['narrowRoadCameraState'].sensor))]
       main_intrinsics = dc.wide_road.intrinsics if main_wide_camera else dc.narrow_road.intrinsics
       x_off_main = KA2_MODEL_X_OFFSET_PIX - drive_path_pix_main
-      x_off_extra = KA2_MODEL_X_OFFSET_PIX - drive_path_pix_extra
+      x_off_extra = KA2_MODEL_X_OFFSET_PIX_WIDE - drive_path_pix_extra
       _h = list(sm["extrinsicsCalibration"].height)
       cam_height = float(_h[0]) if _h and 0.5 < _h[0] < 3.0 else 1.22
       model_transform_main = get_warp_matrix(device_from_calib_euler, main_intrinsics, False, x_offset_pix=x_off_main)
       model_transform_main = t1_lateral_shift(model_transform_main, calib_from_medmodel, x_off_main, T1_LATERAL_SHIFT_M, cam_height).astype(np.float32)
       has_wide_camera = use_extra_client or main_wide_camera
       extra_intrinsics = dc.wide_road.intrinsics if has_wide_camera else dc.narrow_road.intrinsics
+      if KA2 and has_wide_camera:
+        extra_intrinsics = extra_intrinsics @ ka2_wide_rotation()
       model_transform_extra = get_warp_matrix(device_from_calib_euler, extra_intrinsics, True, x_offset_pix=x_off_extra)
       model_transform_extra = t1_lateral_shift(model_transform_extra, calib_from_sbigmodel, x_off_extra, T1_LATERAL_SHIFT_M, cam_height).astype(np.float32)
       extrinsics_calibration_seen = True
