@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import math
+import time
 from numbers import Number
 
 from openpilot.cereal import log
@@ -19,6 +20,8 @@ from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle, S
 from openpilot.selfdrive.controls.lib.latcontrol_curvature import LatControlCurvature
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl
+from openpilot.selfdrive.controls.lib.t1_camino import SigueCamino, camino_activo
+from openpilot.selfdrive.controls.lib.t1_curvas import GiroCurva, curvas_activo
 from openpilot.selfdrive.modeld.modeld import LAT_SMOOTH_SECONDS
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 
@@ -52,6 +55,8 @@ class Controls:
 
     self.LoC = LongControl(self.CP)
     self.VM = VehicleModel(self.CP)
+    self.t1_giro = GiroCurva(DT_CTRL) if curvas_activo(self.CP) else None  # capa Kommu: T1 CURVAS 19-12
+    self.t1_camino = SigueCamino(DT_CTRL) if camino_activo(self.CP) else None  # capa Kommu: T1 CAMINO 20-12
     self.LaC: LatControl
     if self.CP.steerControlType == car.CarParams.SteerControlType.angle:
       self.LaC = LatControlAngle(self.CP, self.CI, DT_CTRL)
@@ -124,6 +129,15 @@ class Controls:
       new_desired_curvature = self.sm['lateralManeuverPlan'].desiredCurvature if CC.latActive else self.curvature
     else:
       new_desired_curvature = model_v2.action.desiredCurvature if CC.latActive else self.curvature
+    if self.t1_giro is not None:  # capa Kommu: T1 CURVAS 19-12
+      libre = CC.latActive and not (CS.leftBlinker or CS.rightBlinker) and model_v2.meta.laneChangeState == LaneChangeState.off
+      new_desired_curvature = self.t1_giro.update(libre, self.sm.logMonoTime['modelV2'] * 1e-9, model_v2, new_desired_curvature,
+                                                  CS.vEgo, CS.steeringPressed)
+    if self.t1_camino is not None:  # capa Kommu: T1 CAMINO 20-12
+      self.t1_camino.aprendido = self.sm['lateralDelay'].lateralDelay  # T1 APRENDE 20-12
+      new_desired_curvature = self.t1_camino.update(CC.latActive and model_v2.meta.laneChangeState == LaneChangeState.off, time.monotonic(),
+                                                    self.sm.logMonoTime['modelV2'] * 1e-9, model_v2, new_desired_curvature, self.curvature,
+                                                    CS.vEgo, CS.leftBlinker, CS.rightBlinker)
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
     lat_delay = self.sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS
 

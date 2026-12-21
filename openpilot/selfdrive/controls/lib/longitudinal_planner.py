@@ -12,6 +12,8 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
+from openpilot.selfdrive.controls.lib.t1_curvas import FrenoCurva, curvas_activo
+from openpilot.selfdrive.controls.lib.t1_mando import T1Mando, mando_activo
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, plan_should_stop, should_stop
@@ -70,6 +72,8 @@ class LongitudinalPlanner:
     self.dt = dt
     self.accel_boost = AccelBoost()
     self.curve_speed = CurveSpeed(dt)
+    self.t1_mando = T1Mando(dt) if mando_activo(CP) else None  # capa Kommu: T1 MANDO 19-12
+    self.t1_freno_curva = FrenoCurva(dt) if curvas_activo(CP) else None  # capa Kommu: T1 CURVAS 19-12
 
     self.v_desired_filter = FirstOrderFilter(init_v, 2.0, self.dt)
     self.a_cruise = init_a
@@ -121,6 +125,10 @@ class LongitudinalPlanner:
       self.a_cruise = self.output_a_target
       self.accel_boost.reset()
       self.curve_speed.reset()
+      if self.t1_mando is not None:
+        self.t1_mando.reset()
+      if self.t1_freno_curva is not None:
+        self.t1_freno_curva.reset()
 
     # Prevent divergence, smooth in current v_ego
     self.v_desired_filter.x = max(0.0, self.v_desired_filter.update(v_ego))
@@ -161,7 +169,12 @@ class LongitudinalPlanner:
     self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
+    a_modelo = output_a_target_e2e
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
+    if self.t1_mando is not None and not reset_state:  # capa Kommu: T1 MANDO 19-12
+      output_a_target_e2e = self.t1_mando.autospeed(sm, v_cruise, a_modelo, output_a_target_e2e, curve_offset)
+      output_a_target_e2e, output_should_stop_e2e = self.t1_mando.salida(sm, sm['carState'].cruiseState.standstill, output_a_target_e2e,
+                                                                         output_should_stop_e2e, output_should_stop_mpc)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
@@ -169,6 +182,10 @@ class LongitudinalPlanner:
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
+    if self.t1_freno_curva is not None and not reset_state:  # capa Kommu: T1 CURVAS 19-12
+      a_curva = self.t1_freno_curva.update(sm['modelV2'], v_ego, output_a_target)
+      if a_curva is not None:
+        output_a_target = min(output_a_target, a_curva)
     output_a_target = self._danger_override(sm, v_ego, output_a_target)
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 

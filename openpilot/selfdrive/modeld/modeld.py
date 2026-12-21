@@ -438,7 +438,7 @@ def main(demo=False):
   t1_umbral, t1_dist = 25000000, []  # capa 3 (T1 sincro): umbral de pareo de camaras que se ajusta solo
   prev_action = log.ModelDataV2.Action()
 
-  DH = DesireHelper()
+  DH = DesireHelper(CP.brand)
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame
@@ -536,6 +536,8 @@ def main(demo=False):
       'action_t': np.array([lat_action_t, long_action_t], dtype=np.float32),
     }
 
+    if DH.t1_aviso is not None:
+      model.t1_sostener = DH.t1_aviso.sostener  # T1 GIRO 20-12
     mt1 = time.perf_counter()
     try:
       send_chestnut = (chestnut_state is not None and

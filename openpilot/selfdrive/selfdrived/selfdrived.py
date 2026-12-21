@@ -28,6 +28,7 @@ from openpilot.common.hardware import HARDWARE
 from openpilot.common.hardware import KA2  # capa Kommu
 
 from openpilot.selfdrive.controls.lib.alc_helper import ALCHelper  # capa Kommu
+from openpilot.selfdrive.controls.lib.t1_giro import giro_activo
 
 REPLAY = "REPLAY" in os.environ
 SIMULATION = "SIMULATION" in os.environ
@@ -168,6 +169,7 @@ class SelfdriveD:
       self.events.add(EventName.dashcamMode, static=True)
 
     self.alc_helper = ALCHelper()
+    self.t1_giro = giro_activo(self.CP.brand)  # T1 GIRO 19-12: el guinio no suelta el volante
     self.alc_active = False
 
   def update_events(self, CS):
@@ -622,7 +624,7 @@ class SelfdriveD:
     self.update_events(CS)
     if not self.CP.passive and self.initialized:
       self.enabled, self.active = self.state_machine.update(self.events)
-    self.active = self.active and (self.alc_active or CS.leftBlinker == CS.rightBlinker) and not getattr(CS, "lkaDisabled", False)
+    self.active = self.active and (self.t1_giro or self.alc_active or CS.leftBlinker == CS.rightBlinker) and not getattr(CS, "lkaDisabled", False)
     self.update_alerts(CS)
 
     self.publish_selfdriveState(CS)

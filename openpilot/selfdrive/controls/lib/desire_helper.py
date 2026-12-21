@@ -5,6 +5,7 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.controls.lib.t1_giro import T1Aviso, giro_activo
 from openpilot.selfdrive.nav.nav_desire import navigation_desire, navigation_suppresses_alc
 
 LaneChangeState = log.LaneChangeState
@@ -45,7 +46,7 @@ def is_road_edge_blinker(md, right_blinker: bool, left_blinker: bool) -> bool:
 
 
 class DesireHelper:
-  def __init__(self):
+  def __init__(self, brand=""):
     self.lane_change_state = LaneChangeState.off
     self.lane_change_direction = LaneChangeDirection.none
     self.lane_change_timer = 0.0
@@ -60,6 +61,7 @@ class DesireHelper:
     self.prev_blinker_dir = LaneChangeDirection.none
     self.blinker_below_lane_change_speed = False
     self.last_alc_cancel = 0.0
+    self.t1_aviso = T1Aviso() if giro_activo(brand) else None  # T1 GIRO 19-12
     self._last_final_desire_log_key: tuple | None = None
 
   @staticmethod
@@ -164,6 +166,12 @@ class DesireHelper:
           self.lane_change_state = LaneChangeState.off
           self.lane_change_direction = LaneChangeDirection.none
           self.lane_change_timer = 0.0
+
+    # T1 GIRO 19-12: guinio a baja velocidad = aviso de giro al modelo (no pisa un cambio de carril ni la navegacion)
+    if self.t1_aviso is not None:
+      lado = self.t1_aviso.update(carstate, lateral_active)
+      if lado != 0 and self.desire == log.Desire.none and self.lane_change_state != LaneChangeState.laneChangeStarting:
+        self.desire = log.Desire.turnLeft if lado > 0 else log.Desire.turnRight
 
     self._log_final_desire(base_desire, nav_offered, one_blinker, lateral_active)
 

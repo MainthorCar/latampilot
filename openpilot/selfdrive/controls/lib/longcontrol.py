@@ -3,6 +3,7 @@ from opendbc.car.structs import car
 from openpilot.common.realtime import DT_CTRL
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N
 from openpilot.common.pid import PIDController
+from openpilot.selfdrive.controls.lib.t1_mando import mando_activo
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
@@ -42,6 +43,7 @@ class LongControl:
     self.pid = PIDController(0.0, (CP.longitudinalTuning.kiBP, CP.longitudinalTuning.kiV),
                              rate=1 / DT_CTRL)
     self.last_output_accel = 0.0
+    self.t1_mando = mando_activo(CP)  # capa Kommu: T1 MANDO 19-12
 
   def reset(self):
     self.pid.reset()
@@ -52,7 +54,9 @@ class LongControl:
     self.pid.pos_limit = accel_limits[1]
 
     self.long_control_state = long_control_state_trans(active, self.long_control_state, should_stop,
-                                                       CS.brakePressed, CS.cruiseState.standstill)
+                                                       CS.brakePressed,
+                                                       # T1 MANDO: parado decide el plan, no hay que esperar a que se mueva
+                                                       CS.cruiseState.standstill and not self.t1_mando)
     if self.long_control_state == LongCtrlState.off:
       self.reset()
       output_accel = 0.

@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
+from openpilot.selfdrive.controls.lib.t1_giro import sostener_aviso
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 
@@ -125,6 +126,7 @@ class ModelStateKA2:
     self.traffic = np.zeros((1, 2), dtype=np.float32)
     self.action_t = np.zeros((1, 2), dtype=np.float32)
     self.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32)
+    self.t1_sostener = False
     self.parser = Parser()
     self.m_inv = np.zeros((2, 3, 3), dtype=np.float32)
     self.timing_ms = {'vision': 0., 'policy': 0.}
@@ -155,6 +157,8 @@ class ModelStateKA2:
     self.prev_desire[:] = inputs['desire_pulse']
     self.desire_hist[:-1] = self.desire_hist[1:]
     self.desire_hist[-1] = new_desire
+    if self.t1_sostener:  # T1 GIRO 20-12: que no se olvide del giro a mitad de la esquina
+      sostener_aviso(self.desire_hist)
     self.traffic[0] = inputs['traffic_convention']
     self.action_t[0] = inputs['action_t']
 
