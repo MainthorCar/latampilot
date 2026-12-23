@@ -1,6 +1,6 @@
 # Latampilot 1.1
 
-Sistema de asistencia al manejo para el KommuAssist 2 del Jetour T1 i-DM. Privado y experimental: se prueba en un solo auto.
+Sistema de asistencia al manejo para el KommuAssist 2 del Jetour T1 i-DM. Experimental: se prueba en un solo auto.
 
 - Basado en [openpilot](https://github.com/commaai/openpilot) v1.0 de comma.ai (licencia MIT, ver `LICENSE`) y en
   el código del KommuAssist 2 de [Kommu](https://github.com/kommuai/bukapilot).

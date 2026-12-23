@@ -1,6 +1,6 @@
 # Latampilot 1.1
 
-openpilot 1.0 adaptado al KommuAssist 2 del Jetour T1 i-DM. Detalle y versiones en [LATAMPILOT.md](LATAMPILOT.md).
+Sistema de asistencia al manejo para el KommuAssist 2 del Jetour T1 i-DM. Versión actual: **1.1** (20-12-2026). Experimental, probado en un solo auto. Usa como base openpilot de comma.ai. Detalle y versiones en [LATAMPILOT.md](LATAMPILOT.md).
 Lo que sigue es el texto original de openpilot.
 
 <div align="center" style="text-align: center;">
