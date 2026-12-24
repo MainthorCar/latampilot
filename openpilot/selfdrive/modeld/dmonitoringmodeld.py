@@ -110,7 +110,11 @@ def get_driverstate_packet(model_output, frame_id: int, location_ts: int, exec_t
 
 
 def main():
-  config_realtime_process(7, 5)
+  if KA2:  # capa 1: con el auto apagado el nucleo 7 puede estar apagado
+    from openpilot.selfdrive.modeld.ka2.nucleos import tomar_nucleo
+    tomar_nucleo(7, 5)
+  else:
+    config_realtime_process(7, 5)
 
   cloudlog.warning("connecting to cabin stream")
   vipc_client = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_CABIN, True)

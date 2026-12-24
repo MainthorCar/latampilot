@@ -46,7 +46,7 @@ class GiroCurva:
       self.afuera = None
       self.vel = 0.0
       return
-    afuera = -np.sign(k) * (izq + der) / 2  # k < 0 = derecha; centro a la derecha del auto = auto afuera
+    afuera = np.sign(k) * (izq + der) / 2  # k > 0 = derecha; centro a la derecha del auto = auto afuera
     if self.afuera is not None and 0.0 < dt < 0.3:
       self.vel += (np.clip((afuera - self.afuera) / dt, -1.0, 1.0) - self.vel) * dt / (0.4 + dt)
     self.afuera = afuera

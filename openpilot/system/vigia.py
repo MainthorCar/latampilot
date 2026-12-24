@@ -15,6 +15,7 @@ Anota:
 - temperatura, memoria y espacio
 - modelo de manejo y monitoreo: tiempo por cuadro y cuadros perdidos
 - servicios que dejan de llegar o llegan invalidos (solo con el auto encendido)
+- version, huella del codigo e interruptores (tambien quedan en el registro de cada viaje)
 - resumen cada 5 minutos
 """
 import json
@@ -25,6 +26,7 @@ import datetime
 from openpilot.cereal import messaging
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
+from openpilot.system.huella import huella, interruptores, version
 
 VIGIA_DIR = "/data/vigia"
 MAX_ARCHIVOS = 60
@@ -32,6 +34,7 @@ RESUMEN_CADA_S = 300.
 MODELO_LENTO_S = 0.050      # el KA2 mide ~33 ms por cuadro
 DM_LENTO_S = 0.050
 CUADROS_PERDIDOS_PCT = 5.
+VERSION_A_LOS_S = 20.       # s despues de encender: para entonces ya esta grabando
 TEMP_ALTA_C = 80.
 
 # servicios que deben llegar con el auto encendido
@@ -78,6 +81,13 @@ class Vigia:
     self.perdidos_activo = False
     self.temp_alta = False
     self.anotar("VIGIA arranco (openpilot 1.0 KA2). Solo escucha, no controla nada.")
+    self.version = None
+    self.version_en_viaje = False
+    try:
+      self.version = {"version": version(), "huella": huella(), "interruptores": interruptores()}
+      self.anotar(f"VERSION: {self.version}")
+    except Exception:
+      cloudlog.exception("vigia: no pude leer la version")
 
   def anotar(self, texto):
     try:
@@ -166,6 +176,7 @@ class Vigia:
       self.onroad = onroad
       self.onroad_desde = time.monotonic()
       self.servicio_mal.clear()
+      self.version_en_viaje = False
     t = max([ds.maxTempC] + list(ds.cpuTempC))
     self.peor_temp = max(self.peor_temp, t)
     if t > TEMP_ALTA_C and not self.temp_alta:
@@ -212,6 +223,11 @@ class Vigia:
         self.anotar(f"servicio {s}: volvio bien")
         self.servicio_mal.discard(s)
 
+  def revisar_version(self):
+    if self.version and self.onroad and not self.version_en_viaje and time.monotonic() - self.onroad_desde > VERSION_A_LOS_S:
+      self.version_en_viaje = True
+      cloudlog.event("latampilot_version", **self.version)
+
   def resumen(self):
     if time.monotonic() - self.ultimo_resumen < RESUMEN_CADA_S:
       return
@@ -224,7 +240,8 @@ class Vigia:
   def paso(self):
     self.sm.update(0)
     for revisar in (self.revisar_equipo, self.revisar_procesos, self.revisar_errores, self.revisar_alertas,
-                    self.revisar_panda, self.revisar_modelos, self.revisar_servicios, self.resumen):
+                    self.revisar_panda, self.revisar_modelos, self.revisar_servicios,
+                    self.revisar_version, self.resumen):
       try:
         revisar()
       except Exception:
